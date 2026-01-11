@@ -1,0 +1,149 @@
+%require "3.8"
+%language "c"
+%file-prefix "parser"
+%header "parser.hpp"
+%output "parser.cpp"
+%locations
+%define api.location.type {std::size_t}
+/*%define api.prefix {tiny}*/
+%define api.symbol.prefix {SYM_}
+%define api.token.prefix {TOK_}
+%define api.token.raw
+%define api.pure full
+%verbose
+@BISON_DEBUG_OPTION@
+
+%parse-param {yyscan_t yyscanner} /* for passing it to scanner */
+%lex-param   {yyscan_t yyscanner}
+
+%code requires {
+@BISON_INCLUDE_PATH@
+#include <cstddef>
+#include <list>
+using YY_EXTRA_TYPE = TinySQL::Parser::ParserCtx *;
+using yyscan_t = void *;
+}
+
+%code provides {
+namespace TinySQL {
+namespace Parser {
+Status scanner_init(YY_EXTRA_TYPE user_defined, char *base, std::size_t size);
+void scanner_finish(YY_EXTRA_TYPE user_defined);
+}; // namespace Parser
+}; // namespace TinySQL
+}
+%code {
+#include <cstdio>
+
+void _yylloc_default_fn_(std::size_t &curr, std::size_t *rhs, const std::size_t n)
+{
+    if ( n > 0 ) {
+        curr = rhs[1];
+    } else {
+        curr = -1;
+    }
+}
+
+#ifdef YYDEBUG
+#define YYLLOC_DEFAULT(_curr, _rhs, _n)  \
+    _yylloc_default_fn_(_curr, _rhs, _n)
+#else
+#define YYLLOC_DEFAULT(_curr, _rhs, _n)  \
+    do {                                 \
+        if ((_n) > 0) {                  \
+            (_curr) =(_rhs)[1];          \
+        } else {                         \
+            (_curr) = (-1);              \
+        }                                \
+    } while ( 0 )
+#endif // YYDEBUG
+
+extern int yylex(YYSTYPE *yylcal_param, YYLTYPE *yylloc_param, yyscan_t yyscanner);
+static void yyerror(YYLTYPE *yylloc, yyscan_t yyscanner, const char *msg);
+}
+
+%union {
+    char *str_;
+    TinySQL::Parser::ParseNode   *node_;
+    // ConstantValue *constant_;
+    TinySQL::Parser::ColTypeDecl *col_type_decl_;
+    TinySQL::Parser::ColumnDef   *col_def_;
+    // Constraint *constraint_;
+    std::list<TinySQL::Parser::ParseNode *> *table_elems_;
+    TinySQL::Parser::CreateTable *table_def_;
+}
+
+/* Comparation Operatior */
+%token NOT_EQUAL NOT_EQUAL_EX LESS_THAN_EQUAL LESS_THAN GREATER_THAN_EQUAL GREATER_THAN EQUAL
+/* Maths Operatior */
+%token PLUS MINUS ASTERISK SOLIDUS 
+/* Mark & SIGN & SYMBOL */
+%token AT_SIGN NUMBER_SIGN DOLLAR_SIGN PERCENT_SIGN CIRCUMFLEX AMPERSAND BACKSLASH VERTICAL_BAR 
+%token SEMICOLON COLON SINGLE_QUOTE DOUBLE_QUOTE COMMA PERIOD EXCLAMATION_MARK QUESTION_MARK
+%token BACKTICK TILDE UNDERSCORE 
+/* Surround */
+%token PAREN_L PAREN_R BRACKET_L BRACKET_R BRACE_L BRACE_R
+
+/* Key Word */
+%token CREATE DROP ALTER SQL
+%token TABLE INDEX COLUMN
+%token INSERT DELETE UPDATE SELECT
+%token INTO VALUE VALUES FROM WHERE SET AS
+%token INT INTEGER NATIVE_INTEGER FLOAT NATIVE_FLOAT DOUBLE NATIVE_DOUBLE
+%token CHAR CHARACTER VARCHAR
+%token BOOL BOOLEAN
+%token NULL_K NOT AND OR IS
+
+%token IDENTIFIER
+%token INTEGER_NUMERIC_LITERAL EXACT_NUMERIC_LITERAL STRING_LITERAL TRUE_LITERAL FALSE_LITERAL
+
+/* Literal */
+%type <str_> IDENTIFIER
+%type <str_> INTEGER_NUMERIC_LITERAL EXACT_NUMERIC_LITERAL STRING_LITERAL TRUE_LITERAL FALSE_LITERAL
+
+/* Non-Terminal Symbol */
+%nterm <node_> sql parse_tree
+%nterm <table_def_> create_table_stmt
+%nterm <col_def_> column_def
+%nterm <table_elems_> table_elem_list
+
+%%
+
+parse_tree: %empty {/* empty action */}
+    | sql {}
+;
+
+sql: create_table_stmt {}
+;
+
+create_table_stmt:
+    CREATE TABLE IDENTIFIER 
+    PAREN_L table_elem_list PAREN_R
+    {}
+;
+
+table_elem_list:
+    column_def {}
+    | table_elem_list COMMA column_def {}
+;
+
+column_def:
+    IDENTIFIER INT {}
+    | IDENTIFIER INTEGER {}
+    | IDENTIFIER FLOAT {}
+    | IDENTIFIER DOUBLE {}
+    | IDENTIFIER NATIVE_INTEGER {}
+    | IDENTIFIER NATIVE_FLOAT {}
+    | IDENTIFIER NATIVE_DOUBLE {}
+    | IDENTIFIER CHAR PAREN_L INTEGER_NUMERIC_LITERAL PAREN_R {}
+    | IDENTIFIER CHARACTER PAREN_L INTEGER_NUMERIC_LITERAL PAREN_R {}
+;
+
+%%
+
+
+static void yyerror(YYLTYPE *yylloc, yyscan_t yyscanner, const char *msg)
+/* static void yyerror(YYLTYPE *yylloc, const char *msg) */
+{
+    std::fprintf( stderr, "%s\n", msg );
+}

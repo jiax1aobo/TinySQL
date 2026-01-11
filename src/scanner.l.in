@@ -1,0 +1,240 @@
+%option 8bit
+%option reentrant
+%option bison-bridge
+%option bison-locations
+%option extra-type="TinySQL::Parser::ParserCtx *"
+/* %option extra-type="void *" */
+%option nodefault noyywrap nounistd
+%option nounput noinput
+%option noyy_push_state noyy_pop_state noyy_top_state
+/* %option noyy_scan_buffer noyy_scan_bytes noyy_scan_string */
+%option noyy_scan_bytes noyy_scan_string
+%option noyyget_leng noyyget_text
+%option noyyget_lineno noyyset_lineno noyyget_in noyyset_in
+%option noyyget_out noyyset_out noyyget_lval noyyset_lval
+%option noyyget_lloc noyyset_lloc noyyget_debug noyyset_debug
+%option yylineno
+/*%option prefix="tiny"*/
+%option outfile="scanner.cpp"
+/* %option header-file="scanner.hpp" */
+%option never-interactive
+%option verbose
+@FLEX_DEBUG_OPTION@
+
+%top{
+// required by ref to yytoken_kind_t
+#include <cstddef>
+using YYSTYPE = union YYSTYPE;
+using YYLTYPE = std::size_t;
+}
+
+%{
+#include "parser.hpp"
+static void _yy_user_action_( YYLTYPE                    *_lloc,
+                              TinySQL::Parser::ParserCtx *_ctxp,
+                              char                       *_text,
+                              std::size_t                 _leng,
+                              int                         _lineno )
+{
+    /* at the begin of scanning:
+     * '          this is input'
+     *  ^         ^
+     *  |         |
+     *  curr_loc  yytext */
+
+    _ctxp->curr_loc_ = _text - _ctxp->buffer_;
+    _ctxp->next_loc_ = _ctxp->curr_loc_ + _leng;
+    *_lloc           = _ctxp->curr_loc_;
+    _ctxp->lineno_   = _lineno;
+    _ctxp->length_   = _leng;
+    if ( _lineno != _ctxp->prev_lineno_ ) {
+        _ctxp->column_      = 1;
+        _ctxp->prev_lineno_ = _lineno;
+    } else {
+        _ctxp->column_ += _leng;
+    }
+}
+#define ctxp yyget_extra( yyscanner )
+#ifdef FLEX_DEBUG
+#define YY_USER_ACTION _yy_user_action_(yylloc, ctxp, yytext, yyleng, yylineno);
+#else
+#define YY_USER_ACTION                              \
+    {                                               \
+        ctxp->curr_loc_ = yytext - ctxp->buffer_;   \
+        ctxp->next_loc_ = yytext - ctxp->curr_loc_; \
+        *yylloc         = ctxp->curr_loc_;          \
+        ctxp->lineno_   = yylineno;                 \
+        ctxp->length_   = yyleng;                   \
+        if ( yylineno != ctxp->prev_lineno_ ) {     \
+            ctxp->column_ = 1;                      \
+            ctxp->prev_lineno_ = yylineno;          \
+        } else {                                    \
+            ctxp->column_ += yyleng;                \
+        }                                           \
+    }
+#endif
+
+#define TOK(_token) yytoken_kind_t::TOK_##_token
+static void str_to_upper(char *text, const std::size_t len);
+static yytoken_kind_t lookup_keyword(const char *input);
+%}
+
+AT_SIGN "@"
+NUMBER_SIGN "#"
+DOLLAR_SIGN "$"
+PERCENT_SIGN "%"
+CIRCUMFLEX "^"
+AMPERSAND "&"
+SEMICOLON ";"
+COLON ":"
+SINGLE_QUOTE "'"
+DOUBLE_QUOTE "\""
+COMMA ","
+PERIOD "."
+EXCLAMATION_MARK "!"
+QUESTION_MARK "?"
+BACKTICK "`"
+TILDE "~"
+UNDERSCORE "_"
+PAREN_L "("
+PAREN_R ")"
+BRACKET_L "["
+BRACKET_R "]"
+BRACE_L "{"
+BRACE_R "}"
+
+ASTERISK "*"
+SOLIDUS "/"
+PLUS "+"
+MINUS "-"
+
+LT "<"
+EQ "="
+LT_EQ {LT}{EQ}
+GT ">"
+GT_EQ {GT}{EQ}
+NE {LT}{GT}
+NE_EX {EXCLAMATION_MARK}{EQ}
+
+DIGIT [0-9]
+integer_numeric_literal [1-9]{DIGIT}*
+
+IDENTIFIER_BEGIN [A-Z_a-z$]
+IDENTIFIER_CONTINUE [A-Z_a-z$0-9]*
+identifier {IDENTIFIER_BEGIN}{IDENTIFIER_CONTINUE}
+
+inline_comment {MINUS}{MINUS}[^\n]*
+WHITE_SPACE [ \t\n\r\v\f]+
+
+%%
+
+<<EOF>> {yyterminate();}
+{inline_comment} { /* ignore inline comment */ }
+{WHITE_SPACE} { /* ignore white space */}
+{AT_SIGN} {return TOK(AT_SIGN);}
+{NUMBER_SIGN} {return TOK(NUMBER_SIGN);}
+{DOLLAR_SIGN} {return TOK(DOLLAR_SIGN);}
+{PERCENT_SIGN} {return TOK(PERCENT_SIGN);}
+{CIRCUMFLEX} {return TOK(CIRCUMFLEX);}
+{AMPERSAND} {return TOK(AMPERSAND);}
+{SEMICOLON} {return TOK(SEMICOLON);}
+{COLON} {return TOK(COLON);}
+{SINGLE_QUOTE} {return TOK(SINGLE_QUOTE);}
+{DOUBLE_QUOTE} {return TOK(DOUBLE_QUOTE);}
+{COMMA} {return TOK(COMMA);}
+{PERIOD} {return TOK(PERIOD);}
+{EXCLAMATION_MARK} {return TOK(EXCLAMATION_MARK);}
+{QUESTION_MARK} {return TOK(QUESTION_MARK);}
+{BACKTICK} {return TOK(BACKTICK);}
+{TILDE} {return TOK(TILDE);}
+{UNDERSCORE} {return TOK(UNDERSCORE);}
+{PAREN_L} {return TOK(PAREN_L);}
+{PAREN_R} {return TOK(PAREN_R);}
+{BRACKET_L} {return TOK(BRACKET_L);}
+{BRACKET_R} {return TOK(BRACKET_R);}
+{BRACE_L} {return TOK(BRACE_L);}
+{BRACE_R} {return TOK(BRACE_R);}
+
+{ASTERISK} {return TOK(ASTERISK);}
+{SOLIDUS} {return TOK(SOLIDUS);}
+{PLUS} {return TOK(PLUS);}
+{MINUS} {return TOK(MINUS);}
+
+{EQ} {return TOK(EQUAL);}
+{LT} {return TOK(LESS_THAN);}
+{GT} {return TOK(GREATER_THAN);}
+{LT_EQ} {return TOK(LESS_THAN_EQUAL);}
+{GT_EQ} {return TOK(GREATER_THAN_EQUAL);}
+{NE_EX} {return TOK(NOT_EQUAL_EX);}
+{NE} {return TOK(NOT_EQUAL);}
+
+{integer_numeric_literal} {
+    yylval->str_ = yytext;
+    return TOK(INTEGER_NUMERIC_LITERAL);
+}
+
+{identifier} {
+    yylval->str_ = yytext;
+    str_to_upper( yytext, yyleng );
+    std::fprintf( stdout, "upper-case yytext: %s\n", yytext );
+    return lookup_keyword( yytext );
+}
+
+%%
+
+static void str_to_upper(char *text, const std::size_t len )
+{
+    for ( std::size_t i = 0; i < len; ++i ) {
+        text[i] = std::toupper( text[i] );
+    }
+}
+
+#undef SQL_KEYWORD_DESC
+#define SQL_KEYWORD_DESC( _keyword, _token, _category ) _keyword,
+static constexpr std::array<const char *, @SQL_KEYWORD_COUNT@> keywords = {
+@SCANNER_INC_KEYWORD@
+};
+
+#undef SQL_KEYWORD_DESC
+#define SQL_KEYWORD_DESC( _keyword, _token, _category ) TOK(_token),
+static constexpr std::array<yytoken_kind_t, @SQL_KEYWORD_COUNT@> tokens = {
+@SCANNER_INC_KEYWORD@
+};
+
+static yytoken_kind_t lookup_keyword( const char *text )
+{
+    auto it = std::lower_bound( keywords.begin(),
+                                keywords.end(),
+                                text,
+                                [] ( const char *keyword, const char *input ) -> bool {
+                                    return std::strcmp( keyword, input ) < 0;
+                                } );
+    if ( it != keywords.end() && std::strcmp( *it, text ) == 0 ) {
+        return tokens[it - keywords.begin()];
+    } else {
+        return TOK( IDENTIFIER );
+    }
+}
+
+
+namespace TinySQL {
+namespace Parser {
+Status scanner_init(YY_EXTRA_TYPE user_defined, char *base, yy_size_t size)
+{
+    TRY( yylex_init(&user_defined->yyscanner_) == 0 );
+    yyset_extra(user_defined, user_defined->yyscanner_);
+    user_defined->yy_buf_state_ = yy_scan_buffer(base, size, user_defined->yyscanner_);
+    TRY( user_defined->yy_buf_state_ != nullptr );
+
+    return Status::OK;
+
+    FINISH
+
+    return Status::ERR;
+}
+void scanner_finish(YY_EXTRA_TYPE user_defined){
+    yy_delete_buffer(user_defined->yy_buf_state_, user_defined->yyscanner_);
+    (void) yylex_destroy(user_defined->yyscanner_);
+}
+}; // namespace Parser
+}; // namespace TinySQL
